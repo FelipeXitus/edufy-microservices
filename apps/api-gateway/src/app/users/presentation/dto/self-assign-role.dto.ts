@@ -1,6 +1,8 @@
-import { IsIn } from "class-validator";
+import { ApiProperty } from '@nestjs/swagger';
+import { IsIn } from 'class-validator';
 
 export class SelfAssignRoleDto {
-  @IsIn(["student", "instructor"])
-  role!: "student" | "instructor";
+  @ApiProperty({ enum: ['student', 'instructor'] })
+  @IsIn(['student', 'instructor'])
+  role!: 'student' | 'instructor';
 }

@@ -3,13 +3,18 @@ import {
   ExecutionContext,
   Injectable,
   Logger,
-} from "@nestjs/common";
-import { Reflector } from "@nestjs/core";
-import { JwtService } from "@nestjs/jwt";
-import { RpcException } from "@nestjs/microservices";
-import { type Request } from "express";
-import { IncomingMessage } from "http";
-import { IS_PUBLIC_KEY } from "./public.decorator";
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { type Request } from 'express';
+import { IncomingMessage } from 'http';
+import { IS_PUBLIC_KEY } from './public.decorator';
+
+export type AuthenticatedRequest = Request &
+  IncomingMessage & {
+    sub: string;
+  };
 
 @Injectable()
 export class JwtGuard implements CanActivate {
@@ -17,7 +22,7 @@ export class JwtGuard implements CanActivate {
 
   constructor(
     private readonly jwtService: JwtService,
-    private reflector: Reflector,
+    private readonly reflector: Reflector,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -32,36 +37,40 @@ export class JwtGuard implements CanActivate {
     const request = this.getRequest(context);
     const token = this.getToken(request);
 
-    if (!token) {
-      return false;
-    }
-
     try {
-      request.sub = (
-        await this.jwtService.verifyAsync<{ sub: string }>(token)
-      ).sub;
+      const payload = await this.jwtService.verifyAsync<{ sub?: string }>(
+        token,
+      );
+      if (!payload?.sub) {
+        throw new UnauthorizedException('Invalid JWT token');
+      }
+      request.sub = payload.sub;
       return true;
     } catch (e) {
-      this.logger.error("JWT validation failed", e);
-      throw new RpcException({ message: "Invalid JWT token", code: 401 });
+      this.logger.error('JWT validation failed', e);
+      throw new UnauthorizedException('Invalid JWT token');
     }
   }
 
-  private getRequest(context: ExecutionContext) {
-    return context
-      .switchToHttp()
-      .getRequest<Request & IncomingMessage & { sub: string }>();
+  private getRequest(context: ExecutionContext): AuthenticatedRequest {
+    return context.switchToHttp().getRequest<AuthenticatedRequest>();
   }
 
   private getToken(request: Request): string {
-    const authorization = request.headers["authorization"];
+    const authorization = request.headers['authorization'];
     if (!authorization || Array.isArray(authorization)) {
-      throw new RpcException({
-        message: "Authorization header is missing or malformed",
-        code: 401,
-      });
+      throw new UnauthorizedException(
+        'Authorization header is missing or malformed',
+      );
     }
-    const [_bearer, token] = authorization.split(" ");
+
+    const [scheme, token] = authorization.split(' ');
+    if (scheme !== 'Bearer' || !token) {
+      throw new UnauthorizedException(
+        'Authorization header is missing or malformed',
+      );
+    }
+
     return token;
   }
 }

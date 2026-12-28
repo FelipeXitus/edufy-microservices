@@ -1,9 +1,16 @@
-import { IsEmail, IsEnum, IsNotEmpty, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  MinLength,
+} from 'class-validator';
 import { UserRole, type UserRoleEnum } from '../../domain/user.role';
 
 export class SignupUserDto {
+  @IsOptional()
   @IsNotEmpty()
-  name!: string;
+  name?: string;
 
   @IsNotEmpty()
   @IsEmail()
@@ -12,7 +19,7 @@ export class SignupUserDto {
   @MinLength(8)
   password!: string;
 
-  @IsNotEmpty()
-  @IsEnum(UserRole, { always: true })
+  @IsOptional()
+  @IsEnum(UserRole)
   role?: UserRoleEnum;
 }

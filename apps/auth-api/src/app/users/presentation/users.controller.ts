@@ -1,16 +1,43 @@
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
-import { UsersService } from '../application/users.service';
+import {
+  AuthTokenResponse,
+  SelfAssignRoleResponse,
+  SupportAgentCreatedResponse,
+  UsersService,
+} from '../application/users.service';
+import { CreateSupportAgentDto } from './dto/create-support-agent.dto';
+import { LoginDto } from './dto/login.dto';
+import { SelfAssignRoleDto } from './dto/self-assign-role.dto';
 import { SignupUserDto } from './dto/signup-user.dto';
-import { Public } from './public.decorator';
 
 @Controller()
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
-  @Public()
   @MessagePattern('createUser')
-  create(@Payload() signupUserDto: SignupUserDto) {
-    return this.usersService.create(signupUserDto);
+  public create(
+    @Payload() signupUserDto: SignupUserDto,
+  ): Promise<AuthTokenResponse> {
+    return this.usersService.signup(signupUserDto);
+  }
+
+  @MessagePattern('login')
+  public login(@Payload() loginDto: LoginDto): Promise<AuthTokenResponse> {
+    return this.usersService.login(loginDto);
+  }
+
+  @MessagePattern('selfAssignRole')
+  public selfAssignRole(
+    @Payload() selfAssignRoleDto: SelfAssignRoleDto,
+  ): Promise<SelfAssignRoleResponse> {
+    return this.usersService.selfAssignRole(selfAssignRoleDto);
+  }
+
+  @MessagePattern('createSupportAgent')
+  public createSupportAgent(
+    @Payload() createSupportAgentDto: CreateSupportAgentDto,
+  ): Promise<SupportAgentCreatedResponse> {
+    return this.usersService.createSupportAgent(createSupportAgentDto);
   }
 }

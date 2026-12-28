@@ -1,6 +1,8 @@
-import { Controller, Get } from "@nestjs/common";
-import { AppService } from "./app.service";
+import { Controller, Get } from '@nestjs/common';
+import { Public } from './app/users/presentation/public.decorator';
+import { AppService } from './app.service';
 
+@Public()
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}
@@ -10,7 +12,7 @@ export class AppController {
     return this.appService.getHello();
   }
 
-  @Get("health")
+  @Get('health')
   getHealth() {
     return this.appService.getHealth();
   }
