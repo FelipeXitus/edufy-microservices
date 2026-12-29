@@ -1,11 +1,43 @@
+import { ConfigType } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { MicroserviceOptions, Transport } from '@nestjs/microservices';
+import appConfig from 'src/libs/configuration/app.config';
+import rabbitmqConfig from 'src/libs/configuration/rabbitmq.config';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  const PORT = process.env.PORT ?? 3000;
-  await app.listen(PORT, ( )=> {
-    console.log(`Server started on port ${PORT}`);
+
+  const rabbitMQConfig = app.get<ConfigType<typeof rabbitmqConfig>>(
+    rabbitmqConfig.KEY,
+  );
+  const appConfigs = app.get<ConfigType<typeof appConfig>>(appConfig.KEY);
+
+  app.connectMicroservice<MicroserviceOptions>({
+    transport: Transport.RMQ,
+    options: {
+      urls: [rabbitMQConfig.url],
+      queue: rabbitMQConfig.usersQueue,
+      queueOptions: {
+        durable: true,
+        arguments: {
+          'x-dead-letter-exchange': 'users_dlx',
+          'x-dead-letter-routing-key': 'users_dlq_routing_key',
+        },
+      },
+      noAck: false,
+    },
   });
+
+  app.connectMicroservice<MicroserviceOptions>({
+    transport: Transport.TCP,
+    options: {
+      host: '0.0.0.0',
+      port: appConfigs.port,
+    },
+  });
+
+  await app.startAllMicroservices();
 }
+
 bootstrap();

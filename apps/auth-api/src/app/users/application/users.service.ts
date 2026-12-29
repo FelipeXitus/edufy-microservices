@@ -43,7 +43,9 @@ export class UsersService {
     private readonly userRepository: IUserRepository,
   ) {}
 
-  public async signup(signupUserDto: SignupUserDto): Promise<AuthTokenResponse> {
+  public async signup(
+    signupUserDto: SignupUserDto,
+  ): Promise<AuthTokenResponse> {
     const newUser = await this.createUser({
       email: signupUserDto.email,
       password: signupUserDto.password,
@@ -139,8 +141,6 @@ export class UsersService {
   }
 
   public signJwtToken(user: UserEntity): Jwt<{ sub: string }> {
-    return new Jwt<{ sub: string }>(
-      this.jwtService.sign({ sub: user.sub }),
-    );
+    return new Jwt<{ sub: string }>(this.jwtService.sign({ sub: user.sub }));
   }
 }

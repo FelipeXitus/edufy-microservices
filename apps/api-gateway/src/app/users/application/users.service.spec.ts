@@ -62,9 +62,7 @@ describe('UsersService (api-gateway)', () => {
   });
 
   it('forwards selfAssignRole with sub and maps response to undefined', async () => {
-    authClientProxy.send.mockReturnValue(
-      of({ sub: 'sub-1', role: 'student' }),
-    );
+    authClientProxy.send.mockReturnValue(of({ sub: 'sub-1', role: 'student' }));
 
     const result = await firstValueFrom(
       service.selfAssignRole('sub-1', { role: 'student' }),
