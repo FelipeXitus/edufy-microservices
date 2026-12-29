@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # PostgreSQL para Auth API
   auth-db:
@@ -212,7 +210,7 @@ services:
       - PORT=3001
       - DATABASE_URL=postgresql://auth_user:auth_password@auth-db:5432/auth_db
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
-    command: sh -c "pnpm run migrate && node dist/main"
+    command: sh -c "npm run migrate && node dist/main"
     networks:
       - edufy-network
     depends_on:
@@ -232,7 +230,7 @@ services:
       - PORT=3002
       - DATABASE_URL=postgresql://users_user:users_password@users-db:5432/users_db
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
-    command: sh -c "pnpm run migrate && node dist/main"
+    command: sh -c "npm run migrate && node dist/main"
     networks:
       - edufy-network
     depends_on:
@@ -252,7 +250,7 @@ services:
       - PORT=3003
       - DATABASE_URL=postgresql://courses_user:courses_password@courses-db:5432/courses_db
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
-    command: sh -c "pnpm run migrate && node dist/main"
+    command: sh -c "npm run migrate && node dist/main"
     networks:
       - edufy-network
     depends_on:
@@ -272,7 +270,7 @@ services:
       - PORT=3004
       - DATABASE_URL=postgresql://enrollments_user:enrollments_password@enrollments-db:5432/enrollments_db
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
-    command: sh -c "pnpm run migrate && node dist/main"
+    command: sh -c "npm run migrate && node dist/main"
     networks:
       - edufy-network
     depends_on:
@@ -292,7 +290,7 @@ services:
       - PORT=3005
       - DATABASE_URL=postgresql://support_user:support_password@support-db:5432/support_db
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
-    command: sh -c "pnpm run migrate && node dist/main"
+    command: sh -c "npm run migrate && node dist/main"
     networks:
       - edufy-network
     depends_on:
