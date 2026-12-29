@@ -15,6 +15,9 @@ COPY --from=builder /app/node_modules /app/node_modules
 COPY --from=builder /app/apps/enrollments-api/node_modules /app/apps/enrollments-api/node_modules
 COPY --from=builder /app/apps/enrollments-api/dist /app/apps/enrollments-api/dist
 COPY --from=builder /app/apps/enrollments-api/package.json /app/apps/enrollments-api/package.json
+COPY --from=builder /app/apps/enrollments-api/kysely.config.ts /app/apps/enrollments-api/kysely.config.ts
+COPY --from=builder /app/apps/enrollments-api/tsconfig.json /app/apps/enrollments-api/tsconfig.json
+COPY --from=builder /app/apps/enrollments-api/src/libs/database /app/apps/enrollments-api/src/libs/database
 
 WORKDIR /app/apps/enrollments-api
 CMD ["node", "dist/main"]

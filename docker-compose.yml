@@ -178,7 +178,14 @@ services:
       - "3000:3000"
     environment:
       - PORT=3000
+      - JWT_SECRET=your-super-secret-jwt-key
+      - JWT_EXPIRATION=1h
+      - ADMIN_KEY=your_admin_key_here
+      - DATABASE_URL=postgresql://auth_user:auth_password@auth-db:5432/auth_db
+      - WEBHOOK_SECRET=your_webhook_secret_here
+      - WEBHOOK_HMAC_HEADER=x-hmac-signature
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
+      - RABBITMQ_USERS_QUEUE=users_queue
       - AUTH_SERVICE_HOST=auth-api
       - AUTH_SERVICE_PORT=3001
       - USERS_SERVICE_HOST=users-api
@@ -209,8 +216,11 @@ services:
     environment:
       - PORT=3001
       - DATABASE_URL=postgresql://auth_user:auth_password@auth-db:5432/auth_db
+      - JWT_SECRET=your-super-secret-jwt-key
+      - JWT_EXPIRATION=1h
+      - ADMIN_KEY=your_admin_key_here
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
-    command: sh -c "npm run migrate && node dist/main"
+    command: sh -c "npm run kysely -- migrate:latest && node dist/main"
     networks:
       - edufy-network
     depends_on:
@@ -226,11 +236,20 @@ services:
     container_name: edufy-users-api
     ports:
       - "3002:3002"
+    env_file:
+      - ./apps/users-api/.env
     environment:
       - PORT=3002
+      - DATABASE_HOST=users-db
+      - DATABASE_PORT=5432
       - DATABASE_URL=postgresql://users_user:users_password@users-db:5432/users_db
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
-    command: sh -c "npm run migrate && node dist/main"
+      - RABBITMQ_USERS_QUEUE=users_queue
+      - RABBITMQ_AUTH_QUEUE=auth_queue
+      - AUTH_SERVICE_URL=http://auth-api:3001
+    command: sh -c "npm run kysely -- migrate:latest && node dist/main"
     networks:
       - edufy-network
     depends_on:
@@ -249,8 +268,13 @@ services:
     environment:
       - PORT=3003
       - DATABASE_URL=postgresql://courses_user:courses_password@courses-db:5432/courses_db
+      - DATABASE_DIRECT_URL=postgresql://courses_user:courses_password@courses-db:5432/courses_db
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
-    command: sh -c "npm run migrate && node dist/main"
+      - RABBITMQ_COURSES_QUEUE=courses_queue
+      - RABBITMQ_USERS_QUEUE=users_queue
+      - AUTH_SERVICE_HOST=auth-api
+      - AUTH_SERVICE_PORT=3001
+    command: sh -c "npm run kysely -- migrate:latest && node dist/main"
     networks:
       - edufy-network
     depends_on:
@@ -269,8 +293,16 @@ services:
     environment:
       - PORT=3004
       - DATABASE_URL=postgresql://enrollments_user:enrollments_password@enrollments-db:5432/enrollments_db
+      - DATABASE_DIRECT_URL=postgresql://enrollments_user:enrollments_password@enrollments-db:5432/enrollments_db
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
-    command: sh -c "npm run migrate && node dist/main"
+      - RABBITMQ_ENROLLMENTS_QUEUE=enrollments_queue
+      - RABBITMQ_COURSES_QUEUE=courses_queue
+      - RABBITMQ_USERS_QUEUE=users_queue
+      - COURSES_SERVICE_HOST=courses-api
+      - COURSES_SERVICE_PORT=3003
+      - USERS_SERVICE_HOST=users-api
+      - USERS_SERVICE_PORT=3002
+    command: sh -c "npm run kysely -- migrate:latest && node dist/main"
     networks:
       - edufy-network
     depends_on:
@@ -289,8 +321,10 @@ services:
     environment:
       - PORT=3005
       - DATABASE_URL=postgresql://support_user:support_password@support-db:5432/support_db
+      - DATABASE_DIRECT_URL=postgresql://support_user:support_password@support-db:5432/support_db
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
-    command: sh -c "npm run migrate && node dist/main"
+      - RABBITMQ_SUPPORT_QUEUE=support_queue
+    command: sh -c "npm run kysely -- migrate:latest && node dist/main"
     networks:
       - edufy-network
     depends_on:
@@ -321,3 +355,4 @@ volumes:
 
 networks:
   edufy-network:
+    driver: bridge

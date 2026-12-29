@@ -15,6 +15,9 @@ COPY --from=builder /app/node_modules /app/node_modules
 COPY --from=builder /app/apps/courses-api/node_modules /app/apps/courses-api/node_modules
 COPY --from=builder /app/apps/courses-api/dist /app/apps/courses-api/dist
 COPY --from=builder /app/apps/courses-api/package.json /app/apps/courses-api/package.json
+COPY --from=builder /app/apps/courses-api/kysely.config.ts /app/apps/courses-api/kysely.config.ts
+COPY --from=builder /app/apps/courses-api/tsconfig.json /app/apps/courses-api/tsconfig.json
+COPY --from=builder /app/apps/courses-api/src/libs/database /app/apps/courses-api/src/libs/database
 
 WORKDIR /app/apps/courses-api
 CMD ["node", "dist/main"]
