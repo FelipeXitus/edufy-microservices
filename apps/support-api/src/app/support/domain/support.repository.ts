@@ -24,4 +24,5 @@ export interface ISupportRepository {
     creatorName: string,
     creatorEmail: string,
   ): Promise<void>;
+  countResolvedByAgent(agentSubId: string): Promise<number>;
 }

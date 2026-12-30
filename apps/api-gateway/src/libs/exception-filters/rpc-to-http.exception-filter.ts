@@ -11,6 +11,7 @@ interface RpcErrorPayload {
   message?: string | string[];
   code?: number;
   statusCode?: number;
+  status?: number;
   name?: string;
 }
 
@@ -52,7 +53,7 @@ export class RpcToHttpExceptionFilter implements ExceptionFilter<RpcException> {
       };
     }
 
-    const rawCode = payload.code ?? payload.statusCode;
+    const rawCode = payload.code ?? payload.statusCode ?? payload.status;
     const status =
       typeof rawCode === 'number' && rawCode >= 100 && rawCode <= 599
         ? rawCode

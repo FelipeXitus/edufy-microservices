@@ -133,4 +133,15 @@ export class KyselySupportRepository
       .where('status', '=', TicketStatus.OPEN) // Only update open tickets
       .execute();
   }
+
+  async countResolvedByAgent(agentSubId: string): Promise<number> {
+    const result = await this.database
+      .selectFrom('support.tickets')
+      .select(({ fn }) => [fn.count<string>('id').as('count')])
+      .where('resolvedBy', '=', agentSubId)
+      .where('status', '=', TicketStatus.RESOLVED)
+      .executeTakeFirst();
+
+    return Number(result?.count ?? 0);
+  }
 }

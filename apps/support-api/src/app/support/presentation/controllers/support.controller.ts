@@ -58,6 +58,11 @@ export class SupportController {
     return TicketResponseDto.fromEntity(ticket);
   }
 
+  @MessagePattern('count_resolved_tickets_by_agent')
+  async countResolvedByAgent(@Payload() agentSubId: string) {
+    return this.supportService.countResolvedByAgent(agentSubId);
+  }
+
   @MessagePattern('user_updated')
   async userUpdated(
     @Payload() data: { user_sub_id: string; name: string; email: string },

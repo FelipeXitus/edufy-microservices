@@ -1,11 +1,32 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { ClientProxy, RpcException } from '@nestjs/microservices';
-import { catchError, map, Observable, throwError, timeout } from 'rxjs';
-import { AUTH_SERVICE } from '../../auth/auth.constants';
+import {
+  catchError,
+  firstValueFrom,
+  map,
+  Observable,
+  tap,
+  throwError,
+  timeout,
+} from 'rxjs';
+import { Jwt } from '../../../libs/jwt/jwt';
 import { CreateSupportAgentDto } from '../../admin/create-support-agent.dto';
+import { AUTH_SERVICE } from '../../auth/auth.constants';
+import { COURSES_TCP_SERVICE } from '../../courses/courses.constants';
+import { ENROLLMENTS_SERVICE } from '../../enrollments/application/enrollments.service';
+import { SUPPORT_SERVICE } from '../../support/support.constants';
+import { UserEntity } from '../domain/user.entity';
 import { LoginDto } from '../presentation/dto/login.dto';
 import { SelfAssignRoleDto } from '../presentation/dto/self-assign-role.dto';
 import { SignupUserDto } from '../presentation/dto/signup-user.dto';
+import { UpdateUserDto } from '../presentation/dto/update-user.dto';
+import { USERS_RMQ_SERVICE, USERS_TCP_SERVICE } from '../users.constants';
 
 export interface AuthTokenResponse {
   jwtAccessToken: string;
@@ -17,21 +38,83 @@ export interface SupportAgentResponse {
   name: string;
 }
 
+export interface UserProfileResponse {
+  id: string;
+  name: string;
+  email: string;
+  role: string | null;
+  biography?: string | null;
+  interests?: string[] | unknown;
+  profilePictureUrl?: string | null;
+  resolvedTickets?: number;
+}
+
+function splitFullName(fullName: string): {
+  firstName: string;
+  lastName: string;
+} {
+  const trimmed = fullName.trim();
+  const [firstName, ...rest] = trimmed.split(/\s+/);
+  return {
+    firstName: firstName || trimmed,
+    lastName: rest.join(' ') || '',
+  };
+}
+
 @Injectable()
 export class UsersService {
   constructor(
     @Inject(AUTH_SERVICE) private readonly authClientProxy: ClientProxy,
+    @Optional()
+    @Inject(USERS_TCP_SERVICE)
+    private readonly usersTcpClient?: ClientProxy,
+    @Optional()
+    @Inject(USERS_RMQ_SERVICE)
+    private readonly usersRmqClient?: ClientProxy,
+    @Optional()
+    @Inject(COURSES_TCP_SERVICE)
+    private readonly coursesTcpClient?: ClientProxy,
+    @Optional()
+    @Inject(ENROLLMENTS_SERVICE)
+    private readonly enrollmentsClient?: ClientProxy,
+    @Optional()
+    @Inject(SUPPORT_SERVICE)
+    private readonly supportClient?: ClientProxy,
   ) {}
 
   public createUser(body: SignupUserDto): Observable<AuthTokenResponse> {
-    return this.sendToAuth<AuthTokenResponse>('createUser', {
-      email: body.email,
-      password: body.password,
-    });
+    return this.sendToClient<AuthTokenResponse>(
+      this.authClientProxy,
+      'createUser',
+      {
+        email: body.email,
+        password: body.password,
+      },
+    ).pipe(
+      tap((response) => {
+        if (!this.usersRmqClient || !response?.jwtAccessToken) {
+          return;
+        }
+        try {
+          const { sub } = new Jwt<{ sub: string }>(
+            response.jwtAccessToken,
+          ).payload();
+          const { firstName, lastName } = splitFullName(body.name);
+          this.usersRmqClient.emit('user_created', {
+            sub_id: sub,
+            email: body.email,
+            firstName,
+            lastName,
+          });
+        } catch {
+          // Ignore malformed token in unit tests with mock tokens
+        }
+      }),
+    );
   }
 
   public login(body: LoginDto): Observable<AuthTokenResponse> {
-    return this.sendToAuth<AuthTokenResponse>('login', {
+    return this.sendToClient<AuthTokenResponse>(this.authClientProxy, 'login', {
       email: body.email,
       password: body.password,
     });
@@ -41,22 +124,49 @@ export class UsersService {
     sub: string,
     body: SelfAssignRoleDto,
   ): Observable<void> {
-    return this.sendToAuth<{ sub: string; role: string }>('selfAssignRole', {
-      sub,
-      role: body.role,
-    }).pipe(map(() => undefined));
+    return this.sendToClient<{ sub: string; role: string }>(
+      this.authClientProxy,
+      'selfAssignRole',
+      {
+        sub,
+        role: body.role,
+      },
+    ).pipe(
+      tap(() => {
+        if (this.usersTcpClient) {
+          this.usersTcpClient
+            .send('assign_role', { sub_id: sub, role: body.role })
+            .subscribe({ error: () => undefined });
+        }
+      }),
+      map(() => undefined),
+    );
   }
 
   public createSupportAgent(
     dto: CreateSupportAgentDto,
   ): Observable<SupportAgentResponse> {
-    return this.sendToAuth<{ sub: string; email: string; role: string }>(
+    return this.sendToClient<{ sub: string; email: string; role: string }>(
+      this.authClientProxy,
       'createSupportAgent',
       {
         email: dto.email,
         password: dto.password,
       },
     ).pipe(
+      tap((created) => {
+        if (!this.usersRmqClient) {
+          return;
+        }
+        const { firstName, lastName } = splitFullName(dto.name);
+        this.usersRmqClient.emit('user_created', {
+          sub_id: created.sub,
+          email: created.email,
+          firstName,
+          lastName,
+          role: 'support_agent',
+        });
+      }),
       map((created) => ({
         id: created.sub,
         email: created.email,
@@ -65,11 +175,134 @@ export class UsersService {
     );
   }
 
-  private sendToAuth<TResponse>(
+  public async getMe(sub: string): Promise<UserProfileResponse> {
+    const user = await this.requireUserProfile(sub);
+    const fullName = [user.firstName, user.lastName]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+
+    const response: UserProfileResponse = {
+      id: user.sub_id,
+      name: fullName,
+      email: user.email,
+      role: user.role ?? null,
+      biography: user.biography,
+      interests: user.interests,
+      profilePictureUrl: user.profilePictureUrl,
+    };
+
+    if (user.role === 'support_agent' && this.supportClient) {
+      response.resolvedTickets = await firstValueFrom(
+        this.sendToClient<number>(
+          this.supportClient,
+          'count_resolved_tickets_by_agent',
+          sub,
+        ),
+      );
+    }
+
+    return response;
+  }
+
+  public async updateMe(sub: string, body: UpdateUserDto): Promise<void> {
+    if (!this.usersTcpClient) {
+      throw new NotFoundException('Users service is not configured');
+    }
+
+    const payload: Record<string, unknown> = { sub_id: sub };
+    if (body.name) {
+      const { firstName, lastName } = splitFullName(body.name);
+      payload.firstName = firstName;
+      payload.lastName = lastName;
+    }
+    if (body.biography !== undefined) {
+      payload.biography = body.biography;
+    }
+    if (body.interests !== undefined) {
+      payload.interests = body.interests;
+    }
+    if (body.profilePictureUrl !== undefined) {
+      payload.profilePictureUrl = body.profilePictureUrl;
+    }
+
+    await firstValueFrom(
+      this.sendToClient(this.usersTcpClient, 'update_user', payload),
+    );
+  }
+
+  public async getMyCourses(sub: string) {
+    const user = await this.requireUserProfile(sub);
+
+    if (user.role === 'instructor' && this.coursesTcpClient) {
+      return firstValueFrom(
+        this.sendToClient(this.coursesTcpClient, 'list_my_courses', sub),
+      );
+    }
+
+    if (user.role === 'student' && this.enrollmentsClient) {
+      return firstValueFrom(
+        this.sendToClient(this.enrollmentsClient, 'list_my_enrollments', sub),
+      );
+    }
+
+    throw new ForbiddenException(
+      'Only students or instructors have access to owned courses',
+    );
+  }
+
+  public async getMyPurchaseHistory(sub: string) {
+    const user = await this.requireUserProfile(sub);
+    if (user.role !== 'student') {
+      throw new ForbiddenException('Only students can access purchase history');
+    }
+    if (!this.enrollmentsClient) {
+      throw new NotFoundException('Enrollments service is not configured');
+    }
+    return firstValueFrom(
+      this.sendToClient(this.enrollmentsClient, 'get_purchase_history', sub),
+    );
+  }
+
+  public async getMyEnrollments(sub: string) {
+    const user = await this.requireUserProfile(sub);
+    if (user.role !== 'student') {
+      throw new ForbiddenException('Only students can access enrollments');
+    }
+    if (!this.enrollmentsClient) {
+      throw new NotFoundException('Enrollments service is not configured');
+    }
+    return firstValueFrom(
+      this.sendToClient(this.enrollmentsClient, 'list_my_enrollments', sub),
+    );
+  }
+
+  public async requireUserProfile(sub: string): Promise<UserEntity> {
+    if (!this.usersTcpClient) {
+      throw new NotFoundException('Users service is not configured');
+    }
+
+    const user = await firstValueFrom(
+      this.sendToClient<UserEntity | null>(
+        this.usersTcpClient,
+        'getUserById',
+        sub,
+      ),
+    );
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return user;
+  }
+
+  private sendToClient<TResponse>(
+    client: ClientProxy,
     pattern: string,
     payload: unknown,
   ): Observable<TResponse> {
-    return this.authClientProxy.send<TResponse>(pattern, payload).pipe(
+    return client.send<TResponse>(pattern, payload).pipe(
       timeout(5000),
       catchError((err: string | object) => {
         return throwError(() => new RpcException(err));

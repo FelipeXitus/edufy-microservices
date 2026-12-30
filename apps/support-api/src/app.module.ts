@@ -8,11 +8,13 @@ import { SupportController } from 'app/support/presentation/controllers/support.
 import { ConfigurationModule } from 'libs/configuration/configuration.module';
 import rabbitmqConfig from 'libs/configuration/rabbitmq.config';
 import { DatabaseModule } from 'libs/database/database.module';
+import { EmailModule } from 'libs/email/email.module';
 
 @Module({
   imports: [
     ConfigurationModule,
     DatabaseModule, // Use the new DatabaseModule
+    EmailModule,
     ClientsModule.registerAsync([
       {
         name: 'USERS_SERVICE',

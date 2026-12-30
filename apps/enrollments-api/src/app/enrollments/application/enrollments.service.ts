@@ -66,6 +66,97 @@ export class EnrollmentsService {
     return enrollment;
   }
 
+  async checkoutCourse(dto: { courseId: string; studentSubId: string }) {
+    const { courseId, studentSubId } = dto;
+    const [user, course] = await Promise.all([
+      firstValueFrom(
+        this.usersClient.send<UserEntity | null>('getUserById', studentSubId),
+      ),
+      firstValueFrom(
+        this.coursesClient.send<CourseEntity | null>(
+          'get_course_by_id',
+          courseId,
+        ),
+      ),
+    ]);
+
+    if (!user) {
+      throw new RpcException({ message: 'User not found', code: 404 });
+    }
+
+    if (user.role !== 'student') {
+      throw new RpcException({
+        message: 'Only students can purchase courses',
+        code: 403,
+      });
+    }
+
+    if (!course) {
+      throw new RpcException({ message: 'Course not found', code: 404 });
+    }
+
+    const existingPurchases =
+      await this.enrollmentsRepository.findByStudentAndCourse(
+        studentSubId,
+        courseId,
+      );
+    if (existingPurchases.some((purchase) => purchase.status === 'completed')) {
+      throw new RpcException({
+        message: 'You have already purchased this course',
+        code: 409,
+      });
+    }
+
+    const enrollment = await this.enrollmentsRepository.create({
+      courseId,
+      studentSubId,
+      status: 'pending',
+      pricePaid: course.price,
+      courseTitle: course.title,
+      studentName: `${user.firstName} ${user.lastName}`.trim(),
+    });
+
+    return {
+      checkoutUrl: `https://checkout.example.com/${enrollment.id}`,
+      id: enrollment.id,
+    };
+  }
+
+  async confirmPurchase(purchaseId: string) {
+    const enrollment = await this.enrollmentsRepository.findById(purchaseId);
+    if (!enrollment) {
+      throw new RpcException({ message: 'Purchase not found', code: 404 });
+    }
+
+    this.enrollmentsClient.emit('enroll_student_request', {
+      enrollment_id: enrollment.id,
+    });
+
+    return {
+      id: enrollment.id,
+      status: 'confirmed',
+    };
+  }
+
+  async getPurchaseByIdForUser(purchaseId: string, userSubId: string) {
+    const user = await firstValueFrom(
+      this.usersClient.send<UserEntity | null>('getUserById', userSubId),
+    );
+    if (user?.role === 'instructor') {
+      throw new RpcException({
+        message: 'Instructors cannot access purchases',
+        code: 403,
+      });
+    }
+
+    const purchase = await this.enrollmentsRepository.findById(purchaseId);
+    if (!purchase || purchase.studentSubId !== userSubId) {
+      throw new RpcException({ message: 'Purchase not found', code: 404 });
+    }
+
+    return purchase;
+  }
+
   async enrollStudent(enrollmentId: string) {
     this.logger.log(`Processing enrollment for enrollmentId: ${enrollmentId}`);
     await this.enrollmentsRepository.updateStatus(enrollmentId, 'completed');

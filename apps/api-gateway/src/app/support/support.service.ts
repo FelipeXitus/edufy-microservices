@@ -1,16 +1,21 @@
-import { Inject, Injectable } from "@nestjs/common";
-import { ClientProxy } from "@nestjs/microservices";
-import { firstValueFrom } from "rxjs";
-import { ReplyTicketDto } from "src/app/support/presentation/dtos/reply-ticket.dto";
-import { UserEntity } from "src/app/users/domain/user.entity";
-import { USERS_TCP_SERVICE } from "src/app/users/users.constants";
-import { CreateTicketDto } from "./presentation/dtos/create-ticket.dto";
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ClientProxy, RpcException } from '@nestjs/microservices';
+import { catchError, firstValueFrom, throwError, timeout } from 'rxjs';
+import { ReplyTicketDto } from 'src/app/support/presentation/dtos/reply-ticket.dto';
+import { UserEntity } from 'src/app/users/domain/user.entity';
+import { USERS_TCP_SERVICE } from 'src/app/users/users.constants';
+import { CreateTicketDto } from './presentation/dtos/create-ticket.dto';
 import {
   TicketMessageResponseDto,
   TicketResponseDto,
-} from "./presentation/dtos/ticket-response.dto";
+} from './presentation/dtos/ticket-response.dto';
 
-export const SUPPORT_SERVICE = "SUPPORT_SERVICE";
+export const SUPPORT_SERVICE = 'SUPPORT_SERVICE';
 
 @Injectable()
 export class SupportService {
@@ -23,22 +28,20 @@ export class SupportService {
     createTicketDto: CreateTicketDto,
     creatorSubId: string,
   ): Promise<TicketResponseDto> {
-    const user: UserEntity = await this._fetchUserDetails(creatorSubId);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+    const user = await this._fetchUserDetails(creatorSubId);
     return firstValueFrom(
-      this.client.send<TicketResponseDto>("create_ticket", {
+      this.send<TicketResponseDto>(this.client, 'create_ticket', {
         ...createTicketDto,
         creatorSubId: user.sub_id,
-        creatorName: `${user.firstName} ${user.lastName}`,
+        creatorName: `${user.firstName} ${user.lastName}`.trim(),
         creatorEmail: user.email,
       }),
     );
   }
 
   async listMyTickets(userSub: string): Promise<TicketResponseDto[]> {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     return firstValueFrom(
-      this.client.send<TicketResponseDto[]>("list_my_tickets", userSub),
+      this.send<TicketResponseDto[]>(this.client, 'list_my_tickets', userSub),
     );
   }
 
@@ -47,26 +50,32 @@ export class SupportService {
     replyTicketDto: ReplyTicketDto,
     authorSubId: string,
   ): Promise<TicketMessageResponseDto> {
-    const user: UserEntity = await this._fetchUserDetails(authorSubId);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+    const user = await this._fetchUserDetails(authorSubId);
     return firstValueFrom(
-      this.client.send<TicketMessageResponseDto>("reply_ticket", {
+      this.send<TicketMessageResponseDto>(this.client, 'reply_ticket', {
         ticketId,
         dto: {
           ...replyTicketDto,
           authorSubId: user.sub_id,
-          authorName: `${user.firstName} ${user.lastName}`,
+          authorName: `${user.firstName} ${user.lastName}`.trim(),
         },
       }),
     );
   }
 
-  resolveTicket(
+  async resolveTicket(
     ticketId: string,
     resolvedBy: string,
   ): Promise<TicketResponseDto> {
+    const user = await this._fetchUserDetails(resolvedBy);
+    if (user.role !== 'support_agent') {
+      throw new ForbiddenException(
+        'You do not have permission to resolve this ticket',
+      );
+    }
+
     return firstValueFrom(
-      this.client.send<TicketResponseDto>("resolve_ticket", {
+      this.send<TicketResponseDto>(this.client, 'resolve_ticket', {
         ticketId,
         dto: { resolvedBy },
       }),
@@ -75,13 +84,30 @@ export class SupportService {
 
   getTicketById(ticketId: string): Promise<TicketResponseDto> {
     return firstValueFrom(
-      this.client.send<TicketResponseDto>("get_ticket_by_id", ticketId),
+      this.send<TicketResponseDto>(this.client, 'get_ticket_by_id', ticketId),
     );
   }
 
   private async _fetchUserDetails(userSubId: string): Promise<UserEntity> {
-    return firstValueFrom(
-      this.usersClient.send<UserEntity>("getUserById", userSubId),
+    const user = await firstValueFrom(
+      this.send<UserEntity | null>(this.usersClient, 'getUserById', userSubId),
+    );
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    return user;
+  }
+
+  private send<TResponse>(
+    client: ClientProxy,
+    pattern: string,
+    payload: unknown,
+  ) {
+    return client.send<TResponse>(pattern, payload).pipe(
+      timeout(5000),
+      catchError((err: string | object) =>
+        throwError(() => new RpcException(err)),
+      ),
     );
   }
 }

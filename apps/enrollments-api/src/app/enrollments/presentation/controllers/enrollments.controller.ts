@@ -52,4 +52,26 @@ export class EnrollmentsController {
   async getEnrollmentById(@Payload() id: string) {
     return this.enrollmentsService.getEnrollmentById(id);
   }
+
+  @MessagePattern('checkout_course')
+  async checkoutCourse(
+    @Payload() data: { courseId: string; studentSubId: string },
+  ) {
+    return this.enrollmentsService.checkoutCourse(data);
+  }
+
+  @MessagePattern('confirm_purchase')
+  async confirmPurchase(@Payload() data: { purchaseId: string }) {
+    return this.enrollmentsService.confirmPurchase(data.purchaseId);
+  }
+
+  @MessagePattern('get_purchase_by_id_for_user')
+  async getPurchaseByIdForUser(
+    @Payload() data: { purchaseId: string; userSubId: string },
+  ) {
+    return this.enrollmentsService.getPurchaseByIdForUser(
+      data.purchaseId,
+      data.userSubId,
+    );
+  }
 }

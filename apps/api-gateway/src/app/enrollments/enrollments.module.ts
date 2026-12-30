@@ -5,7 +5,8 @@ import {
   ENROLLMENTS_SERVICE,
   EnrollmentsService,
 } from "src/app/enrollments/application/enrollments.service";
-import { EnrollmentsController } from "src/app/enrollments/presentation/controllers/enrollments.controller";
+import { EnrollmentsController } from 'src/app/enrollments/presentation/controllers/enrollments.controller';
+import { PurchasesController } from 'src/app/enrollments/presentation/controllers/purchases.controller';
 import enrollmentsServiceConfig from "src/libs/configuration/enrollments-service.config";
 import { ConfiguredJwtModule } from "src/libs/jwt/jwt.module";
 
@@ -26,7 +27,8 @@ import { ConfiguredJwtModule } from "src/libs/jwt/jwt.module";
       },
     ]),
   ],
-  controllers: [EnrollmentsController],
+  controllers: [EnrollmentsController, PurchasesController],
   providers: [EnrollmentsService],
+  exports: [EnrollmentsService],
 })
 export class EnrollmentsModule {}

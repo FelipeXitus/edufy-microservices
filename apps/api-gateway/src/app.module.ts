@@ -25,8 +25,12 @@ import supportServiceConfig from 'src/libs/configuration/support-service.config'
 import usersServiceConfig from 'src/libs/configuration/users-service.config';
 import { RpcToHttpExceptionFilter } from 'src/libs/exception-filters/rpc-to-http.exception-filter';
 import { ConfiguredJwtModule } from 'src/libs/jwt/jwt.module';
+import { AdminModule } from './app/admin/admin.module';
+import { DebugModule } from './app/debug/debug.module';
+import { PaymentsModule } from './app/payments/payments.module';
 import { SupportModule } from './app/support/support.module';
 import { JwtGuard } from './app/users/presentation/jwt.guard';
+import { AllExceptionsFilter } from './filters/http-exception.filter';
 
 @Module({
   imports: [
@@ -113,15 +117,19 @@ import { JwtGuard } from './app/users/presentation/jwt.guard';
     }),
     ConfiguredJwtModule,
     UsersModule,
+    AdminModule,
     AuthModule,
     CoursesModule,
     EnrollmentsModule,
+    PaymentsModule,
     SupportModule,
+    DebugModule,
   ],
   controllers: [AppController],
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: JwtGuard },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
     { provide: APP_FILTER, useClass: RpcToHttpExceptionFilter },
   ],
 })

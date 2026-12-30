@@ -36,9 +36,10 @@ export class CoursesService {
     });
 
     if (!authUser || authUser.role !== 'instructor') {
-      throw new RpcException(
-        'Instructor not found or does not have instructor role',
-      );
+      throw new RpcException({
+        message: 'You do not have permission to create a course',
+        code: 403,
+      });
     }
 
     // 2. Get instructor name and avatar from users-api (TCP call) for duplication
@@ -69,7 +70,11 @@ export class CoursesService {
   }
 
   async getCourseById(id: string) {
-    return this.coursesRepository.findById(id);
+    const course = await this.coursesRepository.findById(id);
+    if (!course) {
+      throw new RpcException({ message: 'Course not found', code: 404 });
+    }
+    return course;
   }
 
   async listMyCourses(instructorSubId: string) {

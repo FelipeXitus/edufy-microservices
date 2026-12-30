@@ -1,8 +1,9 @@
-import { Inject, Injectable } from "@nestjs/common";
-import { ClientProxy } from "@nestjs/microservices";
-import { CreateEnrollmentDto } from "../presentation/dto/create-enrollment.dto";
+import { Inject, Injectable } from '@nestjs/common';
+import { ClientProxy, RpcException } from '@nestjs/microservices';
+import { catchError, throwError, timeout } from 'rxjs';
+import { CreateEnrollmentDto } from '../presentation/dto/create-enrollment.dto';
 
-export const ENROLLMENTS_SERVICE = "ENROLLMENTS_SERVICE";
+export const ENROLLMENTS_SERVICE = 'ENROLLMENTS_SERVICE';
 
 @Injectable()
 export class EnrollmentsService {
@@ -11,21 +12,44 @@ export class EnrollmentsService {
   ) {}
 
   create(createEnrollmentDto: CreateEnrollmentDto) {
-    return this.client.send("create_enrollment", {
+    return this.send('create_enrollment', {
       ...createEnrollmentDto,
-      status: "pending",
+      status: 'pending',
+    });
+  }
+
+  checkoutCourse(courseId: string, studentSubId: string) {
+    return this.send<{ checkoutUrl: string; id: string }>('checkout_course', {
+      courseId,
+      studentSubId,
+    });
+  }
+
+  getPurchaseByIdForUser(purchaseId: string, userSubId: string) {
+    return this.send('get_purchase_by_id_for_user', {
+      purchaseId,
+      userSubId,
     });
   }
 
   listMyEnrollments(studentSubId: string) {
-    return this.client.send("list_my_enrollments", studentSubId);
+    return this.send('list_my_enrollments', studentSubId);
   }
 
   getPurchaseHistory(studentSubId: string) {
-    return this.client.send("get_purchase_history", studentSubId);
+    return this.send('get_purchase_history', studentSubId);
   }
 
   getEnrollmentById(id: string) {
-    return this.client.send("get_enrollment_by_id", id);
+    return this.send('get_enrollment_by_id', id);
+  }
+
+  private send<TResponse = unknown>(pattern: string, payload: unknown) {
+    return this.client.send<TResponse>(pattern, payload).pipe(
+      timeout(5000),
+      catchError((err: string | object) =>
+        throwError(() => new RpcException(err)),
+      ),
+    );
   }
 }

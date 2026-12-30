@@ -52,6 +52,21 @@ export class KyselyEnrollmentsRepository
     );
   }
 
+  async findByStudentAndCourse(
+    studentSubId: string,
+    courseId: string,
+  ): Promise<EnrollmentEntity[]> {
+    const enrollments = await this.database
+      .selectFrom('enrollments.enrollments')
+      .selectAll()
+      .where('studentSubId', '=', studentSubId)
+      .where('courseId', '=', courseId)
+      .execute();
+    return enrollments.map((enrollment) =>
+      EnrollmentEntity.fromProps(enrollment),
+    );
+  }
+
   async updateStatus(
     id: string,
     status: EnrollmentProps['status'],

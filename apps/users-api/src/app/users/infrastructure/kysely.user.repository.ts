@@ -67,6 +67,9 @@ export class KyselyUserRepository
     if (!userInDb) {
       return null;
     }
-    return UserEntity.fromProps(userInDb);
+    return UserEntity.fromProps({
+      ...userInDb,
+      sub_id: userInDb.subId ?? undefined,
+    });
   }
 }

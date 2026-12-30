@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import {
   type ISupportRepository,
@@ -6,6 +6,8 @@ import {
 } from 'app/support/domain/support.repository';
 import { TicketMessageEntity } from 'app/support/domain/ticket-message.entity';
 import { TicketEntity, TicketStatus } from 'app/support/domain/ticket.entity';
+import { EmailAddress } from 'libs/email/email-address';
+import { EmailService } from 'libs/email/email.service';
 import { CreateTicketDto } from '../presentation/dtos/create-ticket.dto';
 import { ReplyTicketDto } from '../presentation/dtos/reply-ticket.dto';
 
@@ -16,6 +18,7 @@ export class SupportService {
   constructor(
     @Inject(SupportRepository)
     private readonly supportRepository: ISupportRepository,
+    @Optional() private readonly emailService?: EmailService,
   ) {}
 
   async createTicket(dto: CreateTicketDto): Promise<TicketEntity> {
@@ -77,6 +80,18 @@ export class SupportService {
       TicketStatus.RESOLVED,
       resolvedBy,
     );
+
+    if (this.emailService && ticket.creatorEmail) {
+      await this.emailService.send({
+        to: new EmailAddress(ticket.creatorEmail),
+        subject: `Ticket Resolvido: ${ticket.title}`,
+        body: `O ticket "${ticket.title}" foi resolvido com sucesso por ${resolvedBy}.`,
+      });
+    }
+  }
+
+  async countResolvedByAgent(agentSubId: string): Promise<number> {
+    return this.supportRepository.countResolvedByAgent(agentSubId);
   }
 
   async updateTicketCreatorDetails(

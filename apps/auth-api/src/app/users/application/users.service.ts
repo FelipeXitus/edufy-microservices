@@ -121,6 +121,20 @@ export class UsersService {
     };
   }
 
+  public async validateUserExistsAndRole(
+    subId: string,
+  ): Promise<{ sub_id: string; email: string; role: UserRoleEnum | null } | null> {
+    const user = await this.userRepository.findOneById(subId);
+    if (!user) {
+      return null;
+    }
+    return {
+      sub_id: user.sub,
+      email: user.email,
+      role: user.role,
+    };
+  }
+
   public async createUser(command: CreateUserCommand): Promise<UserEntity> {
     const userExists = await this.userRepository.findOneByEmail(command.email);
     if (userExists) {

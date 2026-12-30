@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ClientProxy, RpcException } from '@nestjs/microservices';
 import { UserEntity } from 'src/app/users/domain/user.entity';
 import {
@@ -8,14 +8,25 @@ import {
 import { UserRoleAssignedEvent } from 'src/app/users/events/user-role-assigned.event';
 import { UserSignedUpEvent } from 'src/app/users/events/user-signed-up.event';
 import { UpdateUserDto } from 'src/app/users/presentation/dto/update-user.dto';
-import { AUTH_SERVICE } from 'src/app/users/users.constants';
+import {
+  AUTH_SERVICE,
+  COURSES_RMQ_SERVICE,
+  SUPPORT_RMQ_SERVICE,
+} from 'src/app/users/users.constants';
 
 @Injectable()
 export class UsersService {
   constructor(
     @Inject(UserRepository) private readonly userRepository: IUserRepository,
     @Inject(AUTH_SERVICE) private readonly authClient: ClientProxy,
+    @Optional()
+    @Inject(COURSES_RMQ_SERVICE)
+    private readonly coursesRmqClient?: ClientProxy,
+    @Optional()
+    @Inject(SUPPORT_RMQ_SERVICE)
+    private readonly supportRmqClient?: ClientProxy,
   ) {}
+
   public async createUser(payload: UserSignedUpEvent) {
     const userExists = await this.userRepository.findOneByEmail(payload.email);
     if (userExists) {
@@ -40,13 +51,37 @@ export class UsersService {
     if (!user) throw new RpcException({ message: 'User not found', code: 404 });
 
     user.sub_id = subId;
-    if (dto.firstName) user.firstName = dto.firstName;
-    if (dto.lastName) user.lastName = dto.lastName;
-    if (dto.biography) user.biography = dto.biography;
-    if (dto.interests) user.interests = dto.interests;
-    if (dto.profilePictureUrl) user.profilePictureUrl = dto.profilePictureUrl;
+    if (dto.firstName !== undefined) user.firstName = dto.firstName;
+    if (dto.lastName !== undefined) user.lastName = dto.lastName;
+    if (dto.biography !== undefined) user.biography = dto.biography;
+    if (dto.interests !== undefined) user.interests = dto.interests;
+    if (dto.profilePictureUrl !== undefined) {
+      user.profilePictureUrl = dto.profilePictureUrl;
+    }
 
     await this.userRepository.save(user);
+
+    const fullName = [user.firstName, user.lastName]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+
+    if (this.coursesRmqClient) {
+      this.coursesRmqClient.emit('user_updated', {
+        sub_id: subId,
+        name: fullName,
+        profilePictureUrl: user.profilePictureUrl,
+      });
+    }
+
+    if (this.supportRmqClient) {
+      this.supportRmqClient.emit('user_updated', {
+        user_sub_id: subId,
+        name: fullName,
+        email: user.email,
+      });
+    }
+
     return user;
   }
 

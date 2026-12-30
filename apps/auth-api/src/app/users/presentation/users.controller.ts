@@ -27,6 +27,18 @@ export class UsersController {
     return this.usersService.login(loginDto);
   }
 
+  @MessagePattern('auth_login')
+  public authLogin(@Payload() loginDto: LoginDto): Promise<AuthTokenResponse> {
+    return this.usersService.login(loginDto);
+  }
+
+  @MessagePattern('validate_user_exists_and_role')
+  public validateUserExistsAndRole(
+    @Payload() data: { sub_id: string; role?: string },
+  ) {
+    return this.usersService.validateUserExistsAndRole(data.sub_id);
+  }
+
   @MessagePattern('selfAssignRole')
   public selfAssignRole(
     @Payload() selfAssignRoleDto: SelfAssignRoleDto,
