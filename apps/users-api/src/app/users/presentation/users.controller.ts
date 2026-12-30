@@ -48,9 +48,10 @@ export class UsersController {
       channel.ack(originalMsg);
       this.logger.log(`Acknoledged message for user: ${payload.email}`);
     } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       this.logger.error(
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-        `Failed to process message for user: ${payload.email}. Sending to DLQ. Error: ${error.message}`,
+        `Failed to process message for user: ${payload.email}. Sending to DLQ. Error: ${errorMessage}`,
       );
       // eslint-disable-next-line @typescript-eslint/no-unsafe-call,@typescript-eslint/no-unsafe-member-access
       channel.nack(originalMsg, false, false);

@@ -7,3 +7,5 @@ export const CurrentUserSub = createParamDecorator(
     return request.sub;
   },
 );
+
+export const CurrentUser = CurrentUserSub;

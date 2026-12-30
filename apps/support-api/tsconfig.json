@@ -11,12 +11,16 @@
     "sourceMap": true,
     "outDir": "./dist",
     "paths": {
-      "app/*": ["src/app/*"],
-      "libs/*": ["src/libs/*"]
+      "src/*": ["./src/*"],
+      "app/*": ["./src/app/*"],
+      "libs/*": ["./src/libs/*"],
+      "rxjs": ["../../node_modules/rxjs"],
+      "rxjs/*": ["../../node_modules/rxjs/*"]
     },
     "incremental": true,
     "skipLibCheck": true,
     "strictNullChecks": true,
+    "strictPropertyInitialization": false,
     "forceConsistentCasingInFileNames": true,
     "noImplicitAny": true,
     "strictBindCallApply": true,

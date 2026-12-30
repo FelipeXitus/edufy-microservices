@@ -10,9 +10,15 @@
     "target": "ES2023",
     "sourceMap": true,
     "outDir": "./dist",
+    "paths": {
+      "src/*": ["./src/*"],
+      "rxjs": ["../../node_modules/rxjs"],
+      "rxjs/*": ["../../node_modules/rxjs/*"]
+    },
     "incremental": true,
     "skipLibCheck": true,
     "strictNullChecks": true,
+    "strictPropertyInitialization": false,
     "forceConsistentCasingInFileNames": true,
     "noImplicitAny": true,
     "strictBindCallApply": true,

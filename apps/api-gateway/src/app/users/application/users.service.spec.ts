@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import { RpcException } from '@nestjs/microservices';
 import { Test, TestingModule } from '@nestjs/testing';
 import { firstValueFrom, of, throwError } from 'rxjs';
+import { AUTH_SERVICE } from '../../auth/auth.constants';
 import { UsersService } from './users.service';
 
 describe('UsersService (api-gateway)', () => {
@@ -17,7 +18,7 @@ describe('UsersService (api-gateway)', () => {
       providers: [
         UsersService,
         {
-          provide: 'AUTH_API_SERVICE',
+          provide: AUTH_SERVICE,
           useValue: authClientProxy,
         },
       ],

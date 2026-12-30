@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ClientProxy, RpcException } from '@nestjs/microservices';
 import { catchError, map, Observable, throwError, timeout } from 'rxjs';
+import { AUTH_SERVICE } from '../../auth/auth.constants';
 import { CreateSupportAgentDto } from '../../admin/create-support-agent.dto';
 import { LoginDto } from '../presentation/dto/login.dto';
 import { SelfAssignRoleDto } from '../presentation/dto/self-assign-role.dto';
@@ -19,7 +20,7 @@ export interface SupportAgentResponse {
 @Injectable()
 export class UsersService {
   constructor(
-    @Inject('AUTH_API_SERVICE') private readonly authClientProxy: ClientProxy,
+    @Inject(AUTH_SERVICE) private readonly authClientProxy: ClientProxy,
   ) {}
 
   public createUser(body: SignupUserDto): Observable<AuthTokenResponse> {
