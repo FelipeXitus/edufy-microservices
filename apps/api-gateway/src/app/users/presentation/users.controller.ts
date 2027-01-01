@@ -7,11 +7,11 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { ApiBearerAuth } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse } from '@nestjs/swagger';
 import { UsersService } from '../application/users.service';
 import { CurrentUserSub } from './current-user.decorator';
-import { LoginDto } from './dto/login.dto';
 import { SelfAssignRoleDto } from './dto/self-assign-role.dto';
+import { SignupUserResponseDto } from './dto/signup-user-response.dto';
 import { SignupUserDto } from './dto/signup-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { Public } from './public.decorator';
@@ -21,16 +21,10 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Public()
+  @ApiCreatedResponse({ type: SignupUserResponseDto })
   @Post('')
-  public createUser(@Body() body: SignupUserDto) {
+  public createUser(@Body() body: SignupUserDto): Promise<SignupUserResponseDto> {
     return this.usersService.createUser(body);
-  }
-
-  @Public()
-  @HttpCode(HttpStatus.OK)
-  @Post('login')
-  public login(@Body() body: LoginDto) {
-    return this.usersService.login(body);
   }
 
   @ApiBearerAuth()

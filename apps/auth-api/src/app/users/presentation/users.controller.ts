@@ -22,11 +22,6 @@ export class UsersController {
     return this.usersService.signup(signupUserDto);
   }
 
-  @MessagePattern('login')
-  public login(@Payload() loginDto: LoginDto): Promise<AuthTokenResponse> {
-    return this.usersService.login(loginDto);
-  }
-
   @MessagePattern('auth_login')
   public authLogin(@Payload() loginDto: LoginDto): Promise<AuthTokenResponse> {
     return this.usersService.login(loginDto);

@@ -1,16 +1,15 @@
-import { Body, Controller, Post, UseFilters } from "@nestjs/common";
-import { AuthService } from "src/app/auth/application/auth.service";
-import { LoginDto } from "src/app/auth/presentation/dto/login.dto";
-import { Public } from "src/app/users/presentation/public.decorator";
-import { RpcToHttpExceptionFilter } from "src/libs/exception-filters/rpc-to-http.exception-filter";
+import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { AuthService } from 'src/app/auth/application/auth.service';
+import { LoginDto } from 'src/app/auth/presentation/dto/login.dto';
+import { Public } from 'src/app/users/presentation/public.decorator';
 
-@Controller("auth")
+@Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
-  @UseFilters(new RpcToHttpExceptionFilter())
-  @Post("login")
+  @HttpCode(HttpStatus.OK)
+  @Post('login')
   public login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
   }

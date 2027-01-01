@@ -47,11 +47,11 @@ describe('UsersController (auth-api)', () => {
     expect(usersService.signup).toHaveBeenCalledWith(dto);
   });
 
-  it('delegates login to usersService.login', async () => {
+  it('delegates auth_login to usersService.login', async () => {
     usersService.login.mockResolvedValue({ jwtAccessToken: 'token' });
 
     const dto = { email: 'a@edufy.com', password: 'password123' };
-    await expect(controller.login(dto)).resolves.toEqual({
+    await expect(controller.authLogin(dto)).resolves.toEqual({
       jwtAccessToken: 'token',
     });
     expect(usersService.login).toHaveBeenCalledWith(dto);

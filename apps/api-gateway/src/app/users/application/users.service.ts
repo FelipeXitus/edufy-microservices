@@ -8,7 +8,9 @@ import {
 import { ClientProxy, RpcException } from '@nestjs/microservices';
 import {
   catchError,
+  defaultIfEmpty,
   firstValueFrom,
+  lastValueFrom,
   map,
   Observable,
   tap,
@@ -22,8 +24,8 @@ import { COURSES_TCP_SERVICE } from '../../courses/courses.constants';
 import { ENROLLMENTS_SERVICE } from '../../enrollments/application/enrollments.service';
 import { SUPPORT_SERVICE } from '../../support/support.constants';
 import { UserEntity } from '../domain/user.entity';
-import { LoginDto } from '../presentation/dto/login.dto';
 import { SelfAssignRoleDto } from '../presentation/dto/self-assign-role.dto';
+import { SignupUserResponseDto } from '../presentation/dto/signup-user-response.dto';
 import { SignupUserDto } from '../presentation/dto/signup-user.dto';
 import { UpdateUserDto } from '../presentation/dto/update-user.dto';
 import { USERS_RMQ_SERVICE, USERS_TCP_SERVICE } from '../users.constants';
@@ -82,42 +84,46 @@ export class UsersService {
     private readonly supportClient?: ClientProxy,
   ) {}
 
-  public createUser(body: SignupUserDto): Observable<AuthTokenResponse> {
-    return this.sendToClient<AuthTokenResponse>(
-      this.authClientProxy,
-      'createUser',
-      {
-        email: body.email,
-        password: body.password,
-      },
-    ).pipe(
-      tap((response) => {
-        if (!this.usersRmqClient || !response?.jwtAccessToken) {
-          return;
-        }
-        try {
-          const { sub } = new Jwt<{ sub: string }>(
-            response.jwtAccessToken,
-          ).payload();
-          const { firstName, lastName } = splitFullName(body.name);
-          this.usersRmqClient.emit('user_created', {
+  public async createUser(body: SignupUserDto): Promise<SignupUserResponseDto> {
+    const response = await firstValueFrom(
+      this.sendToClient<AuthTokenResponse>(
+        this.authClientProxy,
+        'createUser',
+        {
+          email: body.email,
+          password: body.password,
+        },
+      ),
+    );
+
+    const { sub } = new Jwt<{ sub: string }>(response.jwtAccessToken).payload();
+
+    if (this.usersRmqClient) {
+      const { firstName, lastName } = splitFullName(body.name);
+      await lastValueFrom(
+        this.usersRmqClient
+          .emit('user_created', {
             sub_id: sub,
             email: body.email,
             firstName,
             lastName,
-          });
-        } catch {
-          // Ignore malformed token in unit tests with mock tokens
-        }
-      }),
-    );
-  }
+          })
+          .pipe(
+            timeout(5000),
+            defaultIfEmpty(undefined),
+            catchError((err: string | object) =>
+              throwError(() => new RpcException(err)),
+            ),
+          ),
+      );
+    }
 
-  public login(body: LoginDto): Observable<AuthTokenResponse> {
-    return this.sendToClient<AuthTokenResponse>(this.authClientProxy, 'login', {
+    return {
+      id: sub,
+      name: body.name,
       email: body.email,
-      password: body.password,
-    });
+      jwtAccessToken: response.jwtAccessToken,
+    };
   }
 
   public selfAssignRole(

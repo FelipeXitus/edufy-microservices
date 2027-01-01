@@ -1,17 +1,30 @@
 import { jest } from '@jest/globals';
 import { RpcException } from '@nestjs/microservices';
 import { Test, TestingModule } from '@nestjs/testing';
-import { firstValueFrom, of, throwError } from 'rxjs';
+import { EMPTY, firstValueFrom, of, throwError } from 'rxjs';
 import { AUTH_SERVICE } from '../../auth/auth.constants';
+import { USERS_RMQ_SERVICE } from '../users.constants';
 import { UsersService } from './users.service';
+
+function createMockJwt(sub: string): string {
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256' })).toString(
+    'base64',
+  );
+  const payload = Buffer.from(JSON.stringify({ sub })).toString('base64');
+  return `${header}.${payload}.signature`;
+}
 
 describe('UsersService (api-gateway)', () => {
   let service: UsersService;
   let authClientProxy: { send: jest.Mock };
+  let usersRmqClient: { emit: jest.Mock };
 
   beforeEach(async () => {
     authClientProxy = {
       send: jest.fn(),
+    };
+    usersRmqClient = {
+      emit: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -21,49 +34,68 @@ describe('UsersService (api-gateway)', () => {
           provide: AUTH_SERVICE,
           useValue: authClientProxy,
         },
+        {
+          provide: USERS_RMQ_SERVICE,
+          useValue: usersRmqClient,
+        },
       ],
     }).compile();
 
     service = module.get<UsersService>(UsersService);
   });
 
-  it('forwards createUser credentials to auth-api', async () => {
-    authClientProxy.send.mockReturnValue(of({ jwtAccessToken: 'jwt-1' }));
+  it('creates user, awaits RabbitMQ user_created event and returns created user details with JWT', async () => {
+    const sub = '16a02765-2b17-4c29-9cfb-782b8d8e1f37';
+    const jwtAccessToken = createMockJwt(sub);
+    authClientProxy.send.mockReturnValue(of({ jwtAccessToken }));
+    usersRmqClient.emit.mockReturnValue(EMPTY);
 
-    const result = await firstValueFrom(
-      service.createUser({
-        name: 'Alice',
-        email: 'alice@edufy.com',
-        password: 'password123',
-      }),
-    );
+    const result = await service.createUser({
+      name: 'Alice Silva',
+      email: 'alice@edufy.com',
+      password: 'password123',
+    });
 
     expect(authClientProxy.send).toHaveBeenCalledWith('createUser', {
       email: 'alice@edufy.com',
       password: 'password123',
     });
-    expect(result).toEqual({ jwtAccessToken: 'jwt-1' });
+    expect(usersRmqClient.emit).toHaveBeenCalledWith('user_created', {
+      sub_id: sub,
+      email: 'alice@edufy.com',
+      firstName: 'Alice',
+      lastName: 'Silva',
+    });
+    expect(result).toEqual({
+      id: sub,
+      name: 'Alice Silva',
+      email: 'alice@edufy.com',
+      jwtAccessToken,
+    });
   });
 
-  it('forwards login credentials to auth-api', async () => {
-    authClientProxy.send.mockReturnValue(of({ jwtAccessToken: 'jwt-2' }));
+  it('throws RpcException when RabbitMQ publish fails during createUser', async () => {
+    const sub = '16a02765-2b17-4c29-9cfb-782b8d8e1f37';
+    authClientProxy.send.mockReturnValue(
+      of({ jwtAccessToken: createMockJwt(sub) }),
+    );
+    usersRmqClient.emit.mockReturnValue(
+      throwError(() => new Error('RabbitMQ connection error')),
+    );
 
-    const result = await firstValueFrom(
-      service.login({
+    await expect(
+      service.createUser({
+        name: 'Alice Silva',
         email: 'alice@edufy.com',
         password: 'password123',
       }),
-    );
-
-    expect(authClientProxy.send).toHaveBeenCalledWith('login', {
-      email: 'alice@edufy.com',
-      password: 'password123',
-    });
-    expect(result).toEqual({ jwtAccessToken: 'jwt-2' });
+    ).rejects.toBeInstanceOf(RpcException);
   });
 
   it('forwards selfAssignRole with sub and maps response to undefined', async () => {
-    authClientProxy.send.mockReturnValue(of({ sub: 'sub-1', role: 'student' }));
+    authClientProxy.send.mockReturnValue(
+      of({ sub: 'sub-1', role: 'student' }),
+    );
 
     const result = await firstValueFrom(
       service.selfAssignRole('sub-1', { role: 'student' }),
@@ -80,6 +112,7 @@ describe('UsersService (api-gateway)', () => {
     authClientProxy.send.mockReturnValue(
       of({ sub: 'agent-1', email: 'agent@edufy.com', role: 'support_agent' }),
     );
+    usersRmqClient.emit.mockReturnValue(EMPTY);
 
     const result = await firstValueFrom(
       service.createSupportAgent({
@@ -102,16 +135,15 @@ describe('UsersService (api-gateway)', () => {
 
   it('wraps upstream errors in RpcException', async () => {
     authClientProxy.send.mockReturnValue(
-      throwError(() => ({ message: 'Invalid email or password', code: 401 })),
+      throwError(() => ({ message: 'Email already in use', code: 409 })),
     );
 
     await expect(
-      firstValueFrom(
-        service.login({
-          email: 'alice@edufy.com',
-          password: 'wrong-password',
-        }),
-      ),
+      service.createUser({
+        name: 'Alice',
+        email: 'alice@edufy.com',
+        password: 'password123',
+      }),
     ).rejects.toBeInstanceOf(RpcException);
   });
 });

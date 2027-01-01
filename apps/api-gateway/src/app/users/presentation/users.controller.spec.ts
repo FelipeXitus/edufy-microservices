@@ -7,13 +7,12 @@ import { UsersController } from './users.controller';
 describe('UsersController (api-gateway)', () => {
   let controller: UsersController;
   let usersService: jest.Mocked<
-    Pick<UsersService, 'createUser' | 'login' | 'selfAssignRole'>
+    Pick<UsersService, 'createUser' | 'selfAssignRole'>
   >;
 
   beforeEach(async () => {
     usersService = {
       createUser: jest.fn(),
-      login: jest.fn(),
       selfAssignRole: jest.fn(),
     };
 
@@ -34,26 +33,22 @@ describe('UsersController (api-gateway)', () => {
     expect(controller).toBeDefined();
   });
 
-  it('delegates createUser to usersService', () => {
-    const observable = of({ jwtAccessToken: 'token' });
-    usersService.createUser.mockReturnValue(observable);
+  it('delegates createUser to usersService', async () => {
+    const created = {
+      id: 'sub-1',
+      name: 'Alice',
+      email: 'alice@edufy.com',
+      jwtAccessToken: 'token',
+    };
+    usersService.createUser.mockResolvedValue(created);
 
     const dto = {
       name: 'Alice',
       email: 'alice@edufy.com',
       password: 'password123',
     };
-    expect(controller.createUser(dto)).toBe(observable);
+    await expect(controller.createUser(dto)).resolves.toEqual(created);
     expect(usersService.createUser).toHaveBeenCalledWith(dto);
-  });
-
-  it('delegates login to usersService', () => {
-    const observable = of({ jwtAccessToken: 'token' });
-    usersService.login.mockReturnValue(observable);
-
-    const dto = { email: 'alice@edufy.com', password: 'password123' };
-    expect(controller.login(dto)).toBe(observable);
-    expect(usersService.login).toHaveBeenCalledWith(dto);
   });
 
   it('delegates selfAssignRole with current user sub', () => {
