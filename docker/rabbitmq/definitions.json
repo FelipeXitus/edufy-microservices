@@ -10,6 +10,15 @@
       "arguments": {}
     },
     {
+      "name": "users_retry_exchange",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
       "name": "users_dlx",
       "vhost": "/",
       "type": "fanout",
@@ -28,6 +37,24 @@
       "arguments": {}
     },
     {
+      "name": "courses_exchange",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "courses_retry_exchange",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
       "name": "courses_dlx",
       "vhost": "/",
       "type": "fanout",
@@ -37,7 +64,7 @@
       "arguments": {}
     },
     {
-      "name": "courses_exchange",
+      "name": "enrollments_retry_exchange",
       "vhost": "/",
       "type": "direct",
       "durable": true,
@@ -49,6 +76,15 @@
       "name": "enrollments_dlx",
       "vhost": "/",
       "type": "fanout",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "support_retry_exchange",
+      "vhost": "/",
+      "type": "direct",
       "durable": true,
       "auto_delete": false,
       "internal": false,
@@ -73,6 +109,17 @@
       "arguments": {
         "x-dead-letter-exchange": "users_dlx",
         "x-dead-letter-routing-key": "users_dlq_routing_key"
+      }
+    },
+    {
+      "name": "users_retry_queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "users_queue"
       }
     },
     {
@@ -110,6 +157,17 @@
       }
     },
     {
+      "name": "courses_retry_queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "courses_queue"
+      }
+    },
+    {
       "name": "courses_dlq",
       "vhost": "/",
       "durable": true,
@@ -124,6 +182,17 @@
       "arguments": {
         "x-dead-letter-exchange": "enrollments_dlx",
         "x-dead-letter-routing-key": "enrollments_dlq_routing_key"
+      }
+    },
+    {
+      "name": "enrollments_retry_queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "enrollments_queue"
       }
     },
     {
@@ -144,6 +213,17 @@
       }
     },
     {
+      "name": "support_retry_queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "support_queue"
+      }
+    },
+    {
       "name": "support_dlq",
       "vhost": "/",
       "durable": true,
@@ -161,6 +241,22 @@
       "arguments": {}
     },
     {
+      "source": "users_exchange",
+      "vhost": "/",
+      "destination": "users_queue",
+      "destination_type": "queue",
+      "routing_key": "user_created",
+      "arguments": {}
+    },
+    {
+      "source": "users_retry_exchange",
+      "vhost": "/",
+      "destination": "users_retry_queue",
+      "destination_type": "queue",
+      "routing_key": "users_retry",
+      "arguments": {}
+    },
+    {
       "source": "users_dlx",
       "vhost": "/",
       "destination": "users_dlq",
@@ -174,14 +270,6 @@
       "destination": "auth_dlq",
       "destination_type": "queue",
       "routing_key": "auth_dlq_routing_key",
-      "arguments": {}
-    },
-    {
-      "source": "users_exchange",
-      "vhost": "/",
-      "destination": "users_queue",
-      "destination_type": "queue",
-      "routing_key": "user_created",
       "arguments": {}
     },
     {
@@ -217,6 +305,14 @@
       "arguments": {}
     },
     {
+      "source": "courses_retry_exchange",
+      "vhost": "/",
+      "destination": "courses_retry_queue",
+      "destination_type": "queue",
+      "routing_key": "courses_retry",
+      "arguments": {}
+    },
+    {
       "source": "courses_dlx",
       "vhost": "/",
       "destination": "courses_dlq",
@@ -233,11 +329,27 @@
       "arguments": {}
     },
     {
+      "source": "enrollments_retry_exchange",
+      "vhost": "/",
+      "destination": "enrollments_retry_queue",
+      "destination_type": "queue",
+      "routing_key": "enrollments_retry",
+      "arguments": {}
+    },
+    {
       "source": "enrollments_dlx",
       "vhost": "/",
       "destination": "enrollments_dlq",
       "destination_type": "queue",
       "routing_key": "enrollments_dlq_routing_key",
+      "arguments": {}
+    },
+    {
+      "source": "support_retry_exchange",
+      "vhost": "/",
+      "destination": "support_retry_queue",
+      "destination_type": "queue",
+      "routing_key": "support_retry",
       "arguments": {}
     },
     {
@@ -247,6 +359,19 @@
       "destination_type": "queue",
       "routing_key": "support_dlq_routing_key",
       "arguments": {}
+    }
+  ],
+  "policies": [
+    {
+      "vhost": "/",
+      "name": "dlq-retention-policy",
+      "pattern": "_dlq$",
+      "apply-to": "queues",
+      "definition": {
+        "max-length": 10000,
+        "message-ttl": 604800000
+      },
+      "priority": 1
     }
   ]
 }

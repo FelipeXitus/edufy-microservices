@@ -4,6 +4,7 @@ import { ClientsModule, Transport } from '@nestjs/microservices';
 import {
   AUTH_SERVICE,
   COURSES_RMQ_SERVICE,
+  ENROLLMENTS_RMQ_SERVICE,
   SUPPORT_RMQ_SERVICE,
 } from 'src/app/users/users.constants';
 import { UsersModule } from 'src/app/users/users.module';
@@ -51,6 +52,24 @@ import { AppService } from './app.service';
                 arguments: {
                   'x-dead-letter-exchange': 'courses_dlx',
                   'x-dead-letter-routing-key': 'courses_dlq_routing_key',
+                },
+              },
+            },
+          }),
+          inject: [rabbitmqConfig.KEY],
+        },
+        {
+          name: ENROLLMENTS_RMQ_SERVICE,
+          useFactory: (config: ConfigType<typeof rabbitmqConfig>) => ({
+            transport: Transport.RMQ,
+            options: {
+              urls: [config.url],
+              queue: 'enrollments_queue',
+              queueOptions: {
+                durable: true,
+                arguments: {
+                  'x-dead-letter-exchange': 'enrollments_dlx',
+                  'x-dead-letter-routing-key': 'enrollments_dlq_routing_key',
                 },
               },
             },

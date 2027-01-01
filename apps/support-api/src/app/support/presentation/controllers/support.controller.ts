@@ -1,12 +1,17 @@
-import { Controller, UseFilters } from '@nestjs/common';
+import { Controller, Logger, UseFilters } from '@nestjs/common';
 import {
   Ctx,
+  EventPattern,
   MessagePattern,
   Payload,
   RmqContext,
 } from '@nestjs/microservices';
-import { SupportService } from 'app/support/application/support.service';
+import {
+  SupportService,
+  type TicketResolvedEventPayload,
+} from 'app/support/application/support.service';
 import { ExceptionFilter } from 'libs/filters/rpc-exception.filter';
+import { handleRmqFailure } from 'libs/rabbitmq/rmq-retry.util';
 import { CreateTicketDto } from '../dtos/create-ticket.dto';
 import { ReplyTicketDto } from '../dtos/reply-ticket.dto';
 import { ResolveTicketDto } from '../dtos/resolve-ticket.dto';
@@ -18,6 +23,8 @@ import {
 @UseFilters(new ExceptionFilter())
 @Controller()
 export class SupportController {
+  private readonly logger = new Logger(SupportController.name);
+
   constructor(private readonly supportService: SupportService) {}
 
   @MessagePattern('create_ticket')
@@ -63,7 +70,7 @@ export class SupportController {
     return this.supportService.countResolvedByAgent(agentSubId);
   }
 
-  @MessagePattern('user_updated')
+  @EventPattern('user_updated')
   async userUpdated(
     @Payload() data: { user_sub_id: string; name: string; email: string },
     @Ctx() context: RmqContext,
@@ -78,11 +85,34 @@ export class SupportController {
       );
       channel.ack(originalMsg);
     } catch (error) {
-      console.error(
-        'Failed to process user_updated event in support-api:',
+      handleRmqFailure(context, {
+        retryExchange: 'support_retry_exchange',
+        retryRoutingKey: 'support_retry',
+        eventName: 'user_updated',
         error,
-      );
-      channel.nack(originalMsg, false, false);
+        logger: this.logger,
+      });
+    }
+  }
+
+  @EventPattern('ticket_resolved')
+  async handleTicketResolved(
+    @Payload() payload: TicketResolvedEventPayload,
+    @Ctx() context: RmqContext,
+  ) {
+    const channel = context.getChannelRef();
+    const originalMsg = context.getMessage();
+    try {
+      await this.supportService.sendTicketResolvedEmail(payload);
+      channel.ack(originalMsg);
+    } catch (error) {
+      handleRmqFailure(context, {
+        retryExchange: 'support_retry_exchange',
+        retryRoutingKey: 'support_retry',
+        eventName: 'ticket_resolved',
+        error,
+        logger: this.logger,
+      });
     }
   }
 }

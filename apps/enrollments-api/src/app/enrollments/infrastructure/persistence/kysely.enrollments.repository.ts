@@ -78,6 +78,17 @@ export class KyselyEnrollmentsRepository
       .execute();
   }
 
+  async updateStudentName(
+    studentSubId: string,
+    studentName: string,
+  ): Promise<void> {
+    await this.database
+      .updateTable('enrollments.enrollments')
+      .set({ studentName })
+      .where('studentSubId', '=', studentSubId)
+      .execute();
+  }
+
   async findById(id: string): Promise<EnrollmentEntity | null> {
     const enrollment = await this.database
       .selectFrom('enrollments.enrollments')

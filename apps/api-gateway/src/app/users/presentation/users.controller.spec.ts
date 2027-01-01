@@ -51,12 +51,11 @@ describe('UsersController (api-gateway)', () => {
     expect(usersService.createUser).toHaveBeenCalledWith(dto);
   });
 
-  it('delegates selfAssignRole with current user sub', () => {
-    const observable = of(undefined);
-    usersService.selfAssignRole.mockReturnValue(observable);
+  it('delegates selfAssignRole with current user sub', async () => {
+    usersService.selfAssignRole.mockResolvedValue(undefined);
 
     const dto = { role: 'student' as const };
-    expect(controller.selfAssignRole('sub-1', dto)).toBe(observable);
+    await expect(controller.selfAssignRole('sub-1', dto)).resolves.toBeUndefined();
     expect(usersService.selfAssignRole).toHaveBeenCalledWith('sub-1', dto);
   });
 });

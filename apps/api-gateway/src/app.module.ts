@@ -8,7 +8,10 @@ import { AUTH_SERVICE } from 'src/app/auth/auth.constants';
 import { AuthModule } from 'src/app/auth/auth.module';
 import { COURSES_TCP_SERVICE } from 'src/app/courses/courses.constants';
 import { CoursesModule } from 'src/app/courses/courses.module';
-import { ENROLLMENTS_SERVICE } from 'src/app/enrollments/application/enrollments.service';
+import {
+  ENROLLMENTS_RMQ_SERVICE,
+  ENROLLMENTS_SERVICE,
+} from 'src/app/enrollments/application/enrollments.service';
 import { EnrollmentsModule } from 'src/app/enrollments/enrollments.module';
 import { SUPPORT_SERVICE } from 'src/app/support/support.constants';
 import {
@@ -101,6 +104,24 @@ import { AllExceptionsFilter } from './filters/http-exception.filter';
             },
           }),
           inject: [enrollmentsServiceConfig.KEY],
+        },
+        {
+          name: ENROLLMENTS_RMQ_SERVICE,
+          useFactory: (config: ConfigType<typeof rabbitmqConfig>) => ({
+            transport: Transport.RMQ,
+            options: {
+              urls: [config.url],
+              queue: 'enrollments_queue',
+              queueOptions: {
+                durable: true,
+                arguments: {
+                  'x-dead-letter-exchange': 'enrollments_dlx',
+                  'x-dead-letter-routing-key': 'enrollments_dlq_routing_key',
+                },
+              },
+            },
+          }),
+          inject: [rabbitmqConfig.KEY],
         },
         {
           name: SUPPORT_SERVICE,

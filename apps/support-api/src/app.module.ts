@@ -5,6 +5,7 @@ import { SupportService } from 'app/support/application/support.service';
 import { SupportRepository } from 'app/support/domain/support.repository';
 import { KyselySupportRepository } from 'app/support/infrastructure/persistence/kysely.support.repository';
 import { SupportController } from 'app/support/presentation/controllers/support.controller';
+import { SUPPORT_RMQ_SERVICE } from 'app/support/support.constants';
 import { ConfigurationModule } from 'libs/configuration/configuration.module';
 import rabbitmqConfig from 'libs/configuration/rabbitmq.config';
 import { DatabaseModule } from 'libs/database/database.module';
@@ -17,14 +18,13 @@ import { EmailModule } from 'libs/email/email.module';
     EmailModule,
     ClientsModule.registerAsync([
       {
-        name: 'USERS_SERVICE',
+        name: SUPPORT_RMQ_SERVICE,
         imports: [ConfigModule],
         useFactory: (config: ConfigType<typeof rabbitmqConfig>) => ({
           transport: Transport.RMQ,
           options: {
             urls: [config.url],
-            queue: config.supportQueue, // Use supportQueue from config
-            noAck: false,
+            queue: config.supportQueue,
             queueOptions: {
               durable: true,
               arguments: {

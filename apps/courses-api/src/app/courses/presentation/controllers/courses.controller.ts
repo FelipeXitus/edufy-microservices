@@ -1,4 +1,4 @@
-import { Controller } from '@nestjs/common';
+import { Controller, Logger } from '@nestjs/common';
 import {
   Ctx,
   EventPattern,
@@ -8,10 +8,13 @@ import {
 } from '@nestjs/microservices';
 import { CoursesService } from 'src/app/courses/application/courses.service';
 import { UserUpdatedEvent } from 'src/app/users/events/user-updated.event';
+import { handleRmqFailure } from 'src/libs/rabbitmq/rmq-retry.util';
 import { CreateCourseDto } from '../dtos/create-course.dto';
 
 @Controller()
 export class CoursesController {
+  private readonly logger = new Logger(CoursesController.name);
+
   constructor(private readonly coursesService: CoursesService) {}
 
   @MessagePattern('create_course')
@@ -45,16 +48,20 @@ export class CoursesController {
 
     try {
       await this.coursesService.handleUserUpdatedEvent(
-        payload.sub_id, // This is still snake_case from the event
-        payload.name, // This is still snake_case from the event
-        payload.profilePictureUrl, // This is still snake_case from the event
+        payload.sub_id,
+        payload.name,
+        payload.profilePictureUrl,
       );
       // eslint-disable-next-line @typescript-eslint/no-unsafe-call,@typescript-eslint/no-unsafe-member-access
       channel.ack(originalMsg);
     } catch (error) {
-      console.error('Failed to process user_updated event:', error);
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-call,@typescript-eslint/no-unsafe-member-access
-      channel.nack(originalMsg, false, false);
+      handleRmqFailure(context, {
+        retryExchange: 'courses_retry_exchange',
+        retryRoutingKey: 'courses_retry',
+        eventName: 'user_updated',
+        error,
+        logger: this.logger,
+      });
     }
   }
 }

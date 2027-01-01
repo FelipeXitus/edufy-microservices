@@ -14,5 +14,6 @@ export interface IEnrollmentsRepository {
     courseId: string,
   ): Promise<EnrollmentEntity[]>;
   updateStatus(id: string, status: EnrollmentProps['status']): Promise<void>;
+  updateStudentName(studentSubId: string, studentName: string): Promise<void>;
   findById(id: string): Promise<EnrollmentEntity | null>;
 }

@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import { RpcException } from '@nestjs/microservices';
 import { Test, TestingModule } from '@nestjs/testing';
-import { EMPTY, firstValueFrom, of, throwError } from 'rxjs';
+import { EMPTY, of, throwError } from 'rxjs';
 import { AUTH_SERVICE } from '../../auth/auth.constants';
 import { USERS_RMQ_SERVICE } from '../users.constants';
 import { UsersService } from './users.service';
@@ -92,39 +92,47 @@ describe('UsersService (api-gateway)', () => {
     ).rejects.toBeInstanceOf(RpcException);
   });
 
-  it('forwards selfAssignRole with sub and maps response to undefined', async () => {
+  it('forwards selfAssignRole to auth-api and emits user_role_assigned via RabbitMQ', async () => {
     authClientProxy.send.mockReturnValue(
       of({ sub: 'sub-1', role: 'student' }),
     );
+    usersRmqClient.emit.mockReturnValue(EMPTY);
 
-    const result = await firstValueFrom(
-      service.selfAssignRole('sub-1', { role: 'student' }),
-    );
+    const result = await service.selfAssignRole('sub-1', { role: 'student' });
 
     expect(authClientProxy.send).toHaveBeenCalledWith('selfAssignRole', {
       sub: 'sub-1',
       role: 'student',
     });
+    expect(usersRmqClient.emit).toHaveBeenCalledWith('user_role_assigned', {
+      sub_id: 'sub-1',
+      role: 'student',
+    });
     expect(result).toBeUndefined();
   });
 
-  it('forwards createSupportAgent and maps response with name', async () => {
+  it('forwards createSupportAgent, emits user_created via RabbitMQ and maps response with name', async () => {
     authClientProxy.send.mockReturnValue(
       of({ sub: 'agent-1', email: 'agent@edufy.com', role: 'support_agent' }),
     );
     usersRmqClient.emit.mockReturnValue(EMPTY);
 
-    const result = await firstValueFrom(
-      service.createSupportAgent({
-        name: 'Agent Smith',
-        email: 'agent@edufy.com',
-        password: 'password123',
-      }),
-    );
+    const result = await service.createSupportAgent({
+      name: 'Agent Smith',
+      email: 'agent@edufy.com',
+      password: 'password123',
+    });
 
     expect(authClientProxy.send).toHaveBeenCalledWith('createSupportAgent', {
       email: 'agent@edufy.com',
       password: 'password123',
+    });
+    expect(usersRmqClient.emit).toHaveBeenCalledWith('user_created', {
+      sub_id: 'agent-1',
+      email: 'agent@edufy.com',
+      firstName: 'Agent',
+      lastName: 'Smith',
+      role: 'support_agent',
     });
     expect(result).toEqual({
       id: 'agent-1',

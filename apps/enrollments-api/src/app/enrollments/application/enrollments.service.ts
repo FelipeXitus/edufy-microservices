@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ClientProxy, RpcException } from '@nestjs/microservices';
-import { firstValueFrom } from 'rxjs';
+import { defaultIfEmpty, firstValueFrom, lastValueFrom, timeout } from 'rxjs';
 import { CourseEntity } from 'src/app/enrollments/domain/course.entity';
 import {
   EnrollmentsRepository,
@@ -59,9 +59,13 @@ export class EnrollmentsService {
 
     this.logger.log('Enrollment created, emitting event');
 
-    this.enrollmentsClient.emit('enroll_student_request', {
-      enrollment_id: enrollment.id,
-    });
+    await lastValueFrom(
+      this.enrollmentsClient
+        .emit('enroll_student_request', {
+          enrollment_id: enrollment.id,
+        })
+        .pipe(timeout(5000), defaultIfEmpty(undefined)),
+    );
 
     return enrollment;
   }
@@ -128,14 +132,33 @@ export class EnrollmentsService {
       throw new RpcException({ message: 'Purchase not found', code: 404 });
     }
 
-    this.enrollmentsClient.emit('enroll_student_request', {
-      enrollment_id: enrollment.id,
-    });
+    await lastValueFrom(
+      this.enrollmentsClient
+        .emit('enroll_student_request', {
+          enrollment_id: enrollment.id,
+        })
+        .pipe(timeout(5000), defaultIfEmpty(undefined)),
+    );
 
     return {
       id: enrollment.id,
       status: 'confirmed',
     };
+  }
+
+  async handlePurchaseConfirmed(purchaseId: string): Promise<void> {
+    const enrollment = await this.enrollmentsRepository.findById(purchaseId);
+    if (!enrollment) {
+      throw new Error(`Purchase ${purchaseId} not found`);
+    }
+    await this.enrollStudent(enrollment.id);
+  }
+
+  async handleUserUpdated(studentSubId: string, studentName: string): Promise<void> {
+    await this.enrollmentsRepository.updateStudentName(
+      studentSubId,
+      studentName,
+    );
   }
 
   async getPurchaseByIdForUser(purchaseId: string, userSubId: string) {

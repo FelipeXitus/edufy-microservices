@@ -1,4 +1,4 @@
-import { Controller } from '@nestjs/common';
+import { Controller, Logger } from '@nestjs/common';
 import {
   Ctx,
   EventPattern,
@@ -7,10 +7,13 @@ import {
   RmqContext,
 } from '@nestjs/microservices';
 import { EnrollmentsService } from 'src/app/enrollments/application/enrollments.service';
+import { handleRmqFailure } from 'src/libs/rabbitmq/rmq-retry.util';
 import { CreateEnrollmentDto } from '../dtos/create-enrollment.dto';
 
 @Controller()
 export class EnrollmentsController {
+  private readonly logger = new Logger(EnrollmentsController.name);
+
   constructor(private readonly enrollmentsService: EnrollmentsService) {}
 
   @MessagePattern('create_enrollment')
@@ -25,16 +28,65 @@ export class EnrollmentsController {
   ) {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const channel: any = context.getChannelRef();
-
     const originalMsg: any = context.getMessage();
     try {
       await this.enrollmentsService.enrollStudent(data.enrollment_id);
       // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
       channel.ack(originalMsg);
     } catch (error) {
-      console.error('Failed to process enroll_student_request:', error);
+      handleRmqFailure(context, {
+        retryExchange: 'enrollments_retry_exchange',
+        retryRoutingKey: 'enrollments_retry',
+        eventName: 'enroll_student_request',
+        error,
+        logger: this.logger,
+      });
+    }
+  }
+
+  @EventPattern('purchase_confirmed')
+  async handlePurchaseConfirmed(
+    @Payload() data: { purchaseId: string; confirmedAt?: string },
+    @Ctx() context: RmqContext,
+  ) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const channel: any = context.getChannelRef();
+    const originalMsg: any = context.getMessage();
+    try {
+      await this.enrollmentsService.handlePurchaseConfirmed(data.purchaseId);
       // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-      channel.nack(originalMsg, false, false); // Requeue = false, All Up To = false (send to DLQ if configured)
+      channel.ack(originalMsg);
+    } catch (error) {
+      handleRmqFailure(context, {
+        retryExchange: 'enrollments_retry_exchange',
+        retryRoutingKey: 'enrollments_retry',
+        eventName: 'purchase_confirmed',
+        error,
+        logger: this.logger,
+      });
+    }
+  }
+
+  @EventPattern('user_updated')
+  async handleUserUpdated(
+    @Payload() data: { sub_id: string; name: string },
+    @Ctx() context: RmqContext,
+  ) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const channel: any = context.getChannelRef();
+    const originalMsg: any = context.getMessage();
+    try {
+      await this.enrollmentsService.handleUserUpdated(data.sub_id, data.name);
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+      channel.ack(originalMsg);
+    } catch (error) {
+      handleRmqFailure(context, {
+        retryExchange: 'enrollments_retry_exchange',
+        retryRoutingKey: 'enrollments_retry',
+        eventName: 'user_updated',
+        error,
+        logger: this.logger,
+      });
     }
   }
 

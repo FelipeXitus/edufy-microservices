@@ -11,9 +11,7 @@ import {
   defaultIfEmpty,
   firstValueFrom,
   lastValueFrom,
-  map,
   Observable,
-  tap,
   throwError,
   timeout,
 } from 'rxjs';
@@ -126,59 +124,59 @@ export class UsersService {
     };
   }
 
-  public selfAssignRole(
+  public async selfAssignRole(
     sub: string,
     body: SelfAssignRoleDto,
-  ): Observable<void> {
-    return this.sendToClient<{ sub: string; role: string }>(
-      this.authClientProxy,
-      'selfAssignRole',
-      {
-        sub,
-        role: body.role,
-      },
-    ).pipe(
-      tap(() => {
-        if (this.usersTcpClient) {
-          this.usersTcpClient
-            .send('assign_role', { sub_id: sub, role: body.role })
-            .subscribe({ error: () => undefined });
-        }
-      }),
-      map(() => undefined),
+  ): Promise<void> {
+    await firstValueFrom(
+      this.sendToClient<{ sub: string; role: string }>(
+        this.authClientProxy,
+        'selfAssignRole',
+        {
+          sub,
+          role: body.role,
+        },
+      ),
     );
+
+    if (this.usersRmqClient) {
+      await this.emitToClient(this.usersRmqClient, 'user_role_assigned', {
+        sub_id: sub,
+        role: body.role,
+      });
+    }
   }
 
-  public createSupportAgent(
+  public async createSupportAgent(
     dto: CreateSupportAgentDto,
-  ): Observable<SupportAgentResponse> {
-    return this.sendToClient<{ sub: string; email: string; role: string }>(
-      this.authClientProxy,
-      'createSupportAgent',
-      {
-        email: dto.email,
-        password: dto.password,
-      },
-    ).pipe(
-      tap((created) => {
-        if (!this.usersRmqClient) {
-          return;
-        }
-        const { firstName, lastName } = splitFullName(dto.name);
-        this.usersRmqClient.emit('user_created', {
-          sub_id: created.sub,
-          email: created.email,
-          firstName,
-          lastName,
-          role: 'support_agent',
-        });
-      }),
-      map((created) => ({
-        id: created.sub,
-        email: created.email,
-        name: dto.name,
-      })),
+  ): Promise<SupportAgentResponse> {
+    const created = await firstValueFrom(
+      this.sendToClient<{ sub: string; email: string; role: string }>(
+        this.authClientProxy,
+        'createSupportAgent',
+        {
+          email: dto.email,
+          password: dto.password,
+        },
+      ),
     );
+
+    if (this.usersRmqClient) {
+      const { firstName, lastName } = splitFullName(dto.name);
+      await this.emitToClient(this.usersRmqClient, 'user_created', {
+        sub_id: created.sub,
+        email: created.email,
+        firstName,
+        lastName,
+        role: 'support_agent',
+      });
+    }
+
+    return {
+      id: created.sub,
+      email: created.email,
+      name: dto.name,
+    };
   }
 
   public async getMe(sub: string): Promise<UserProfileResponse> {
@@ -313,6 +311,22 @@ export class UsersService {
       catchError((err: string | object) => {
         return throwError(() => new RpcException(err));
       }),
+    );
+  }
+
+  private async emitToClient(
+    client: ClientProxy,
+    pattern: string,
+    payload: unknown,
+  ): Promise<void> {
+    await lastValueFrom(
+      client.emit(pattern, payload).pipe(
+        timeout(5000),
+        defaultIfEmpty(undefined),
+        catchError((err: string | object) => {
+          return throwError(() => new RpcException(err));
+        }),
+      ),
     );
   }
 }

@@ -1,15 +1,24 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { RpcException } from '@nestjs/microservices';
+import { ClientProxy, RpcException } from '@nestjs/microservices';
 import {
   type ISupportRepository,
   SupportRepository,
 } from 'app/support/domain/support.repository';
 import { TicketMessageEntity } from 'app/support/domain/ticket-message.entity';
 import { TicketEntity, TicketStatus } from 'app/support/domain/ticket.entity';
+import { SUPPORT_RMQ_SERVICE } from 'app/support/support.constants';
 import { EmailAddress } from 'libs/email/email-address';
 import { EmailService } from 'libs/email/email.service';
+import { defaultIfEmpty, lastValueFrom, timeout } from 'rxjs';
 import { CreateTicketDto } from '../presentation/dtos/create-ticket.dto';
 import { ReplyTicketDto } from '../presentation/dtos/reply-ticket.dto';
+
+export interface TicketResolvedEventPayload {
+  ticketId: string;
+  title: string;
+  creatorEmail: string;
+  resolvedBy: string;
+}
 
 @Injectable()
 export class SupportService {
@@ -19,6 +28,9 @@ export class SupportService {
     @Inject(SupportRepository)
     private readonly supportRepository: ISupportRepository,
     @Optional() private readonly emailService?: EmailService,
+    @Optional()
+    @Inject(SUPPORT_RMQ_SERVICE)
+    private readonly supportRmqClient?: ClientProxy,
   ) {}
 
   async createTicket(dto: CreateTicketDto): Promise<TicketEntity> {
@@ -81,13 +93,37 @@ export class SupportService {
       resolvedBy,
     );
 
-    if (this.emailService && ticket.creatorEmail) {
-      await this.emailService.send({
-        to: new EmailAddress(ticket.creatorEmail),
-        subject: `Ticket Resolvido: ${ticket.title}`,
-        body: `O ticket "${ticket.title}" foi resolvido com sucesso por ${resolvedBy}.`,
-      });
+    if (ticket.creatorEmail) {
+      const eventPayload: TicketResolvedEventPayload = {
+        ticketId: ticket.id,
+        title: ticket.title,
+        creatorEmail: ticket.creatorEmail,
+        resolvedBy,
+      };
+
+      if (this.supportRmqClient) {
+        await lastValueFrom(
+          this.supportRmqClient
+            .emit('ticket_resolved', eventPayload)
+            .pipe(timeout(5000), defaultIfEmpty(undefined)),
+        );
+      } else {
+        await this.sendTicketResolvedEmail(eventPayload);
+      }
     }
+  }
+
+  async sendTicketResolvedEmail(
+    payload: TicketResolvedEventPayload,
+  ): Promise<void> {
+    if (!this.emailService) {
+      return;
+    }
+    await this.emailService.send({
+      to: new EmailAddress(payload.creatorEmail),
+      subject: `Ticket Resolvido: ${payload.title}`,
+      body: `O ticket "${payload.title}" foi resolvido com sucesso por ${payload.resolvedBy}.`,
+    });
   }
 
   async countResolvedByAgent(agentSubId: string): Promise<number> {

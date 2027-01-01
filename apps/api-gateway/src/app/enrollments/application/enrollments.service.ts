@@ -4,6 +4,7 @@ import { catchError, throwError, timeout } from 'rxjs';
 import { CreateEnrollmentDto } from '../presentation/dto/create-enrollment.dto';
 
 export const ENROLLMENTS_SERVICE = 'ENROLLMENTS_SERVICE';
+export const ENROLLMENTS_RMQ_SERVICE = 'ENROLLMENTS_RMQ_SERVICE';
 
 @Injectable()
 export class EnrollmentsService {

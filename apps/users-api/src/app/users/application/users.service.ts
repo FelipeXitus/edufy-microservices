@@ -1,16 +1,16 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ClientProxy, RpcException } from '@nestjs/microservices';
+import { defaultIfEmpty, lastValueFrom, timeout } from 'rxjs';
 import { UserEntity } from 'src/app/users/domain/user.entity';
 import {
   type IUserRepository,
   UserRepository,
 } from 'src/app/users/domain/user.repository';
-import { UserRoleAssignedEvent } from 'src/app/users/events/user-role-assigned.event';
 import { UserSignedUpEvent } from 'src/app/users/events/user-signed-up.event';
 import { UpdateUserDto } from 'src/app/users/presentation/dto/update-user.dto';
 import {
-  AUTH_SERVICE,
   COURSES_RMQ_SERVICE,
+  ENROLLMENTS_RMQ_SERVICE,
   SUPPORT_RMQ_SERVICE,
 } from 'src/app/users/users.constants';
 
@@ -18,10 +18,12 @@ import {
 export class UsersService {
   constructor(
     @Inject(UserRepository) private readonly userRepository: IUserRepository,
-    @Inject(AUTH_SERVICE) private readonly authClient: ClientProxy,
     @Optional()
     @Inject(COURSES_RMQ_SERVICE)
     private readonly coursesRmqClient?: ClientProxy,
+    @Optional()
+    @Inject(ENROLLMENTS_RMQ_SERVICE)
+    private readonly enrollmentsRmqClient?: ClientProxy,
     @Optional()
     @Inject(SUPPORT_RMQ_SERVICE)
     private readonly supportRmqClient?: ClientProxy,
@@ -66,21 +68,38 @@ export class UsersService {
       .join(' ')
       .trim();
 
+    const publishTasks: Promise<unknown>[] = [];
+
     if (this.coursesRmqClient) {
-      this.coursesRmqClient.emit('user_updated', {
-        sub_id: subId,
-        name: fullName,
-        profilePictureUrl: user.profilePictureUrl,
-      });
+      publishTasks.push(
+        this.emitEvent(this.coursesRmqClient, 'user_updated', {
+          sub_id: subId,
+          name: fullName,
+          profilePictureUrl: user.profilePictureUrl,
+        }),
+      );
+    }
+
+    if (this.enrollmentsRmqClient) {
+      publishTasks.push(
+        this.emitEvent(this.enrollmentsRmqClient, 'user_updated', {
+          sub_id: subId,
+          name: fullName,
+        }),
+      );
     }
 
     if (this.supportRmqClient) {
-      this.supportRmqClient.emit('user_updated', {
-        user_sub_id: subId,
-        name: fullName,
-        email: user.email,
-      });
+      publishTasks.push(
+        this.emitEvent(this.supportRmqClient, 'user_updated', {
+          user_sub_id: subId,
+          name: fullName,
+          email: user.email,
+        }),
+      );
     }
+
+    await Promise.all(publishTasks);
 
     return user;
   }
@@ -93,11 +112,19 @@ export class UsersService {
     user.sub_id = subId;
     await this.userRepository.save(user);
 
-    this.authClient.emit(
-      'user_role_assigned',
-      new UserRoleAssignedEvent(subId, role),
-    );
-
     return user;
+  }
+
+  private async emitEvent(
+    client: ClientProxy,
+    pattern: string,
+    payload: unknown,
+  ): Promise<void> {
+    await lastValueFrom(
+      client.emit(pattern, payload).pipe(
+        timeout(5000),
+        defaultIfEmpty(undefined),
+      ),
+    );
   }
 }
